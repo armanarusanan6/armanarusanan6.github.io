@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ПРАКТИКА — Кабинет преподавателя</title>
+<style>
+:root{--n:#102a56;--b:#c8283c;--s:#e9f3fb;--l:#cfe0f0;--g:#14694a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--n);background:linear-gradient(#e3f1fd,#fff 480px) #fff}
+#app.in{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+nav{background:linear-gradient(#0c2448,#0f4d3a);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+nav b{font:italic 800 28px Georgia,serif;color:#ffe08a;padding:0 10px 16px}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;background:var(--b);color:#fff;cursor:pointer;margin:2px;transition:.2s}
+button:hover{filter:brightness(1.1)}
+.ghost{background:var(--s);color:var(--n)}
+nav button{background:none;text-align:left;white-space:nowrap}
+nav .on{background:var(--b)}
+main{padding:28px;min-width:0;animation:a .3s}
+@keyframes a{from{opacity:0}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.card{background:#fff;border:1px solid var(--l);border-top:4px solid var(--g);box-shadow:0 6px 18px #1c4b7a14;border-radius:14px;padding:16px;margin-bottom:12px}
+.big{font-size:32px;font-weight:800}
+h2,h3{color:var(--g)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px;text-align:left;border-bottom:1px solid var(--l)}
+.bar{height:10px;background:var(--s);border-radius:9px}
+.bar i{display:block;height:100%;background:repeating-linear-gradient(45deg,var(--b) 0 8px,#f7a6b0 8px 13px);border-radius:9px}
+polyline{stroke:var(--g)}
+circle{fill:var(--b)}
+input,select,textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--l);border-radius:8px;margin-bottom:8px}
+main>select,main>input{width:auto;margin-right:8px}
+dialog{border:0;border-radius:16px;width:min(440px,94vw);box-shadow:0 20px 60px #102a5650}
+
+/* Стили для календаря посещаемости */
+.cal-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.cal-controls select{width:auto;margin:0}
+.cal-table th,.cal-table td{padding:4px 2px;text-align:center;border:1px solid var(--l);min-width:28px;font-size:13px}
+.cal-table th:first-child,.cal-table td:first-child{text-align:left;padding:6px 10px;position:sticky;left:0;background:#fff;z-index:2;min-width:170px;font-weight:600}
+.cal-table .wknd{background:#f4f7fb;color:#8899aa}
+.cal-cell{cursor:pointer;user-select:none;transition:.15s;font-weight:800}
+.cal-cell:hover{background:var(--s)}
+.cal-cell.miss{background:#ffe5e8;color:var(--b)}
+.cal-cell.miss:hover{background:#ffccd2}
+
+.ny{font:italic 700 clamp(24px,5vw,34px)/1.3 Georgia,serif;color:var(--b);text-align:center;margin:6px 0 14px}
+main::before{content:"";display:block;height:26px;border-top:2px solid var(--g);background:radial-gradient(6px 9px at 18px 10px,#e5394f 95%,#0000),radial-gradient(6px 9px at 54px 14px,#f5b301 95%,#0000),radial-gradient(6px 9px at 90px 10px,#1fa463 95%,#0000),radial-gradient(6px 9px at 126px 14px,#2f7de1 95%,#0000);background-size:144px 26px;animation:tw 1.4s ease-in-out infinite alternate}
+@keyframes tw{to{filter:brightness(1.35) saturate(1.5)}}
+#snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+#snow i{position:absolute;top:-6%;font-style:normal;color:#86b7ec;opacity:.65;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(40px,112vh) rotate(360deg)}}
+@media(max-width:760px){#app.in{display:block}nav{flex-direction:row;overflow-x:auto;padding:8px}nav b{display:none}main{padding:14px}}
+@media(prefers-reduced-motion:reduce){#snow{display:none}main::before{animation:none}*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=d=>d.toLocaleDateString('sv');
+let D,H=[],page='home',week=0,sel='',F={s:'',from:'',sem:'',attSub:'',attMonth:new Date().toISOString().slice(0,7)};
+const btn=(t,fn,c='ghost')=>`<button type="button" class="${c}" data-h="${H.push(fn)-1}">${t}</button>`;
+document.onclick=e=>{const b=e.target.closest('[data-h]');if(b)H[b.dataset.h]()};
+document.onchange=e=>{const k=e.target.dataset.f;if(k){F[k]=e.target.value;render()}};
+const KEY='praktika_teacher';
+let DB;
+
+function seed(){
+ const day=n=>iso(new Date(Date.now()+n*864e5));
+ const db={
+  n:100,
+  users:[
+   {id:2,name:'Хрущенко Артем Сергеевич',role:'teacher'},
+   ...['Арушанян Арман','Гусев Даниил','Коршак Егор','Кулешов Матвей','Строков Александр','Малышев Сергей'].map((name,i)=>({id:i+3,name,role:'student',grp:'24ИС',course:'2'}))
+  ],
+  subjects:[],grades:[],history:[],schedule:[],tasks:[],attendance:[],practices:[],diary:[],notes:[]
+ };
+ [['Базы данных','30','40','20','18','Экзамен','60'],['Веб-разработка','24','48','16','20','Курсовая работа','45'],['Операционные системы','32','20','20','12','Зачёт','92']].forEach(([title,lec,pr,lab,self,control,done],i)=>{
+  const id=i+10,subject_id=String(id);
+  db.subjects.push({id,title,sem:'3',lec,pr,lab,self,control,done,teacher_id:'2'});
+  db.schedule.push({id:30+i,grp:'24ИС',subject_id,date:day(i),time:'09:00',room:'20'+i,kind:'Лекция'});
+ });
+ db.tasks.push({id:40,grp:'24ИС',subject_id:'10',title:'Спроектировать ER-диаграмму',due:day(7)});
+ db.users.filter(u=>u.role==='student').forEach(u=>['Учебная','Производственная'].forEach(kind=>db.practices.push({id:++db.n,student_id:String(u.id),kind,title:kind+' практика ПМ.11',boss:'Хрущенко А. С.',start:day(-5),finish:day(9),task:'Разработать модуль учёта заявок',status:'В процессе'})));
+ 
+ const ago=n=>iso(new Date(Date.now()-n*864e5));
+ [['Арушанян Арман','545454554',3],['Гусев Даниил','434443344',7],['Коршак Егор','555545554',1],['Кулешов Матвей','444434443',6],['Строков Александр','545444445',2],['Малышев Сергей','444445434',4]].forEach(([name,marks,miss])=>{
+  const u=db.users.find(x=>x.name===name);if(!u)return;
+  const student_id=String(u.id),sid=i=>String(db.subjects[i%db.subjects.length]?.id);
+  [...marks].forEach((value,j)=>db.grades.push({id:++db.n,student_id,subject_id:sid(j/3|0),value,type:['Практическая','Контрольная','Ответ'][j%3],date:ago(3+j*8)}));
+  for(let k=0;k<miss;k++)db.attendance.push({id:++db.n,student_id,subject_id:sid(k),date:ago(2+k*6)});
+ });
+ return db;
+}
+
+try{DB=JSON.parse(localStorage.getItem(KEY))}catch{}
+DB=DB||seed();
+DB.users=DB.users.filter(u=>u.role!=='admin');
+if(!DB.users.some(u=>u.role==='teacher'))DB.users.unshift({id:2,name:'Хрущенко Артем Сергеевич',role:'teacher'});
+
+function notify(t,r){
+ const text={grades:`Оценка: ${r.value} (${r.type})`,practices:`Практика «${r.title}»: ${r.status}. ${r.comment||''}`,tasks:`Новое задание: ${r.title}`,schedule:`Изменение расписания на ${r.date}`}[t];
+ if(!text)return;
+ const ids=r.student_id?[r.student_id]:DB.users.filter(x=>x.role==='student'&&x.grp===r.grp).map(x=>x.id);
+ ids.forEach(student_id=>DB.notes.push({id:++DB.n,student_id,text,at:new Date().toLocaleString('ru-RU')}));
+}
+
+async function api(url,method,body){
+ const me=DB.users.find(u=>u.role==='teacher');
+ if(url==='data'){
+  return {...DB,me};
+ }
+ const [t,id]=url.split('/'),list=DB[t],i=list.findIndex(x=>x.id==id),old=list[i],del=method==='DELETE';
+ const row={...old,...Object.fromEntries(Object.entries(body||{}).map(([k,v])=>[k,String(v)])),id:old?old.id:++DB.n};
+ if(del)list.splice(i,1);else if(old)list[i]=row;else list.push(row);
+ if(t==='grades')DB.history.push({id:++DB.n,student_id:row.student_id,subject_id:row.subject_id,change:`${old?.value??'нет'} → ${del?'удалена':row.value}`,who:me.name,at:new Date().toLocaleString('ru-RU')});
+ if(!del)notify(t,row);
+ try{localStorage.setItem(KEY,JSON.stringify(DB))}catch{ask('Браузер не сохранил изменения: после перезагрузки они пропадут.')}
+}
+
+function ask(text,ok){
+ const d=$('dialog');
+ d.innerHTML=`<p>${esc(text)}</p><button type="button">${ok?'Удалить':'Понятно'}</button>${ok?'<button type="button" class="ghost">Отмена</button>':''}`;
+ const [yes,no]=d.querySelectorAll('button');
+ yes.onclick=()=>{d.close();ok?.()};
+ if(no)no.onclick=()=>d.close();
+ d.showModal();
+}
+
+async function saveFile(e){
+ const dl=await window.claude?.use?.('downloads');
+ if(!dl){const a=document.createElement('a');a.href=e.file;a.download=e.fname;a.click();return}
+ try{await dl.save({filename:e.fname,data:Uint8Array.from(atob(e.file.split(',')[1]),c=>c.charCodeAt(0))})}
+ catch(x){if(x.code!=='declined')ask('Не удалось сохранить файл этого типа.')}
+}
+
+const load=async()=>{D=await api('data');if(!F.attSub&&D.subjects.length)F.attSub=String(D.subjects[0].id);render()};
+const get=(t,id,k='name')=>D[t].find(x=>x.id==id)?.[k]??'—';
+const sub=id=>get('subjects',id,'title');
+const opt=(a,k='name')=>a.map(x=>[x.id,x[k]]),same=a=>a.map(x=>[x,x]);
+const students=()=>D.users.filter(u=>u.role==='student');
+const mine=()=>D.subjects;
+const avg=a=>{const n=a.map(g=>+g.value).filter(Boolean);return n.length?(n.reduce((x,y)=>x+y)/n.length).toFixed(2):'—'};
+const hours=s=>['lec','pr','lab','self'].reduce((a,k)=>a+ +s[k],0);
+const progress=()=>{const h=D.subjects.reduce((a,s)=>a+hours(s),0);return h?Math.round(D.subjects.reduce((a,s)=>a+hours(s)*s.done/100,0)/h*100):0};
+const bar=p=>`<div class="bar"><i style="width:${Math.min(100,+p||0)}%"></i></div>`;
+const LESSONS=48,attend=id=>Math.max(0,Math.round(100-D.attendance.filter(a=>a.student_id==id).length/LESSONS*100));
+const card=(t,v)=>`<div class="card">${t}<div class="big">${v}</div></div>`;
+
+function form(t,fields,row={}){
+ const d=$('dialog');
+ d.innerHTML='<form>'+fields.map(([k,label,type,o])=>`<label>${label}${o?`<select name="${k}">${o.map(([v,n])=>`<option value="${esc(v)}" ${v==row[k]?'selected':''}>${esc(n)}</option>`).join('')}</select>`:type==='area'?`<textarea name="${k}">${esc(row[k])}</textarea>`:`<input name="${k}" type="${type||'text'}" value="${type==='file'||type==='password'?'':esc(row[k])}">`}</label>`).join('')+'<button type="button">Сохранить</button><button type="button" class="ghost">Отмена</button></form>';
+ const fm=d.querySelector('form'),[yes,no]=fm.querySelectorAll(':scope>button');
+ fm.onsubmit=e=>e.preventDefault();
+ no.onclick=()=>d.close();
+ yes.onclick=async()=>{
+  const o=Object.fromEntries(new FormData(fm)),f=o.file;d.close();
+  if(f){delete o.file;if(f.size>1e6)return ask('Файл больше 1 МБ.');if(f.size){o.fname=f.name;o.file=await new Promise(ok=>{const r=new FileReader;r.onload=()=>ok(r.result);r.readAsDataURL(f)})}}
+  await api(row.id?t+'/'+row.id:t,row.id?'PUT':'POST',row.id?o:{...row,...o});load();
+ };
+ d.showModal();
+}
+
+const del=(t,id)=>ask('Удалить запись?',async()=>{await api(t+'/'+id,'DELETE');load()});
+
+function table(head,rows,cells,t,fields,can){
+ return `<div class="card scroll"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}${can?'<th>Действия</th>':''}</tr>${rows.map(r=>`<tr>${cells(r).map(c=>`<td>${c}</td>`).join('')}${can?`<td>${can(r)?btn('Изменить',()=>form(t,fields,r))+btn('Удалить',()=>del(t,r.id)):''}</td>`:''}</tr>`).join('')||'<tr><td colspan="10">Записей пока нет</td></tr>'}</table></div>`;
+}
+
+const add=(t,fields,label,preset={})=>btn(label,()=>form(t,fields,preset),'');
+const studentF=()=>['student_id','Студент','',opt(students())];
+const subjectF=()=>['subject_id','Дисциплина','',opt(mine(),'title')];
+const schedFields=()=>[['grp','Группа'],['subject_id','Дисциплина','',opt(D.subjects,'title')],['date','Дата','date'],['time','Время','time'],['room','Аудитория'],['kind','Тип','',same(['Лекция','Практика','Лабораторная'])]];
+const lessonTable=rows=>table(['Дата','Время','Предмет','Преподаватель','Аудитория','Тип','Группа'],rows,l=>[l.date,esc(l.time),esc(sub(l.subject_id)),esc(D.me.name),esc(l.room),esc(l.kind),esc(l.grp)],'schedule',schedFields(),()=>true);
+
+async function toggleAttendance(student_id, dateStr){
+ const subject_id = F.attSub || String(D.subjects[0]?.id || '');
+ if(!subject_id) return ask('Сначала добавьте хотя бы одну дисциплину в учебный план.');
+ const existing = D.attendance.find(a => a.student_id == student_id && a.subject_id == subject_id && a.date === dateStr);
+ if(existing){
+  await api('attendance/' + existing.id, 'DELETE');
+ } else {
+  await api('attendance', 'POST', {student_id: String(student_id), subject_id: String(subject_id), date: dateStr});
+ }
+ load();
+}
+
+function attendanceCalendar(){
+ const [y, m] = F.attMonth.split('-').map(Number);
+ const daysInMonth = new Date(y, m, 0).getDate();
+ const monthName = new Date(y, m - 1, 1).toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'});
+ const curSub = F.attSub || String(D.subjects[0]?.id || '');
+
+ const shiftMonth = (delta) => {
+  const d = new Date(y, m - 1 + delta, 1);
+  F.attMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  render();
+ };
+
+ let daysHeader = '';
+ for(let d = 1; d <= daysInMonth; d++){
+  const dt = new Date(y, m - 1, d);
+  const isWknd = dt.getDay() === 0 || dt.getDay() === 6;
+  const wd = dt.toLocaleDateString('ru-RU', {weekday: 'short'});
+  daysHeader += `<th class="${isWknd ? 'wknd' : ''}">${d}<br><small>${wd}</small></th>`;
+ }
+
+ const rows = students().map(st => {
+  let cells = '';
+  let monthMisses = 0;
+  for(let d = 1; d <= daysInMonth; d++){
+   const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+   const dt = new Date(y, m - 1, d);
+   const isWknd = dt.getDay() === 0 || dt.getDay() === 6;
+   const isMissed = D.attendance.some(a => a.student_id == st.id && a.subject_id == curSub && a.date === dateStr);
+   if(isMissed) monthMisses++;
+   const hIdx = H.push(() => toggleAttendance(st.id, dateStr)) - 1;
+   cells += `<td class="cal-cell ${isWknd ? 'wknd' : ''} ${isMissed ? 'miss' : ''}" data-h="${hIdx}" title="${esc(st.name)} (${dateStr}) — Нажмите, чтобы отметить/снять пропуск">${isMissed ? 'Н' : ''}</td>`;
+  }
+  return `<tr><td>${esc(st.name)}</td>${cells}<td><b>${monthMisses}</b></td></tr>`;
+ }).join('');
+
+ return `<div class="card">
+  <div class="cal-controls">
+   <select data-f="attSub" title="Выберите дисциплину">
+    ${D.subjects.map(s => `<option value="${s.id}" ${curSub == s.id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
+   </select>
+   ${btn('◀ Пред. месяц', () => shiftMonth(-1))}
+   <strong style="min-width:140px;text-align:center;text-transform:capitalize">${monthName}</strong>
+   ${btn('След. месяц ▶', () => shiftMonth(1))}
+   <span style="font-size:13px;color:#556;margin-left:auto">Нажмите на ячейку дня, чтобы поставить или убрать <b>«Н»</b> (пропуск)</span>
+  </div>
+  <div class="scroll">
+   <table class="cal-table">
+    <thead><tr><th>Студент</th>${daysHeader}<th>Итого</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="33">Нет студентов</td></tr>'}</tbody>
+   </table>
+  </div>
+ </div>`;
+}
+
+function practice(kind){
+ const F_=[studentF(),['kind','Вид','',same(['Учебная','Производственная'])],['title','Название'],['org','Организация'],['address','Адрес'],['mentor','Руководитель от организации'],['boss','Руководитель от колледжа'],['start','Начало','date'],['finish','Окончание','date'],['task','Индивидуальное задание','area'],['status','Статус','',same(['Не начата','В процессе','На проверке','Завершена'])],['mark','Оценка','',same(['','2','3','4','5','зачет','незачет'])],['comment','Комментарий руководителя','area'],['report','Отчет','area'],['review','Характеристика','area']];
+ return add('practices',F_,'Добавить практику',{kind})+D.practices.filter(p=>p.kind===kind).map(p=>{
+  const days=[];for(let d=new Date(p.start),n=0;iso(d)<=p.finish&&n<120;d.setDate(d.getDate()+1),n++)days.push(iso(d));
+  const entries=D.diary.filter(e=>e.practice_id==p.id),open=sel.startsWith(p.id+'|')?sel.split('|')[1]:'';
+  const fields=[['date','Дата','date'],['text','Выполненная работа','area'],['done','Статус','',same(['Выполняется','Выполнено'])],['file','Файл (до 1 МБ)','file']];
+  return `<div class="card"><h2>${esc(p.title)}</h2>${F_.filter(f=>f[0]!=='kind').map(([k,l])=>`<p><b>${l}:</b> ${esc(k==='student_id'?get('users',p[k]):p[k]||'—')}</p>`).join('')}<p><b>Продолжительность:</b> ${days.length} дн.</p>
+  ${btn('Изменить',()=>form('practices',F_,p))+btn('Удалить',()=>del('practices',p.id))}
+  <h3>Календарь и дневник</h3>${days.map(d=>btn(d.slice(8)+'.'+d.slice(5,7),()=>{sel=p.id+'|'+d;render()},d===open||entries.some(e=>e.date===d)?'':'ghost')).join('')}
+  ${open?`<h4>${open}</h4>${add('diary',fields,'Добавить запись',{practice_id:p.id,date:open})}${table(['Работа','Статус','Файл'],entries.filter(e=>e.date===open),e=>[esc(e.text),esc(e.done),e.file?.startsWith('data:')?btn(esc(e.fname),()=>saveFile(e)):''],'diary',fields,()=>true)}`:''}</div>`}).join('');
+}
+
+const P={
+home(){
+ const m=D.me,today=iso(new Date());
+ const info=`<h3>Контроль успеваемости и посещаемости</h3>${table(['Студент','Группа','Средний балл','Пропусков','Посещаемость'],students(),s=>[esc(s.name),esc(s.grp),avg(D.grades.filter(g=>g.student_id==s.id)),D.attendance.filter(a=>a.student_id==s.id).length,attend(s.id)+'%'])}`;
+ const tf=[['grp','Группа'],subjectF(),['title','Задание'],['due','Срок','date']];
+ return `<h2>${esc(m.name)} <small style="font-size:15px;color:#556">(Преподаватель)</small></h2>${info}<h3>Ближайшие занятия</h3>${lessonTable(D.schedule.filter(l=>l.date>=today).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).slice(0,5))}<h3>Задания</h3>${add('tasks',tf,'Добавить задание')}${table(['Задание','Предмет','Срок','Группа'],D.tasks,t=>[esc(t.title),esc(sub(t.subject_id)),t.due,esc(t.grp)],'tasks',tf,()=>true)}`;
+},
+journal(){
+ const f=[studentF(),subjectF(),['value','Оценка','',same(['5','4','3','2','зачет','незачет'])],['type','Тип','',same(['Ответ','Контрольная','Самостоятельная','Лабораторная','Практическая','Экзамен','Зачет'])],['date','Дата','date']];
+ const rows=D.grades.filter(g=>(!F.s||g.subject_id==F.s)&&g.date>=F.from);
+ return `<h2>Журнал успеваемости и посещаемости</h2>
+ <h3>Календарь посещаемости</h3>
+ ${attendanceCalendar()}
+ <h3>Оценки</h3>
+ <select data-f="s"><option value="">Все дисциплины</option>${D.subjects.map(s=>`<option value="${s.id}" ${F.s==s.id?'selected':''}>${esc(s.title)}</option>`).join('')}</select><input type="date" data-f="from" value="${F.from}" title="С даты">${add('grades',f,'Поставить оценку',{date:iso(new Date())})}
+ <div class="grid">${card('Общий средний балл',avg(D.grades))}${D.subjects.map(s=>card(esc(s.title),avg(D.grades.filter(g=>g.subject_id==s.id)))).join('')}</div>
+ ${table(['Дата','Студент','Дисциплина','Тип','Оценка'],rows,g=>[g.date,esc(get('users',g.student_id)),esc(sub(g.subject_id)),esc(g.type),`<b>${esc(g.value)}</b>`],'grades',f,()=>true)}
+ <h3>История изменений оценок</h3>${table(['Когда','Студент','Дисциплина','Изменение','Кто'],[...D.history].reverse(),h=>[esc(h.at),esc(get('users',h.student_id)),esc(sub(h.subject_id)),esc(h.change),esc(h.who)])}`;
+},
+plan(){
+ const f=[['title','Дисциплина'],['sem','Семестр','number'],['lec','Лекции, ч','number'],['pr','Практика, ч','number'],['lab','Лабораторные, ч','number'],['self','Самостоятельная, ч','number'],['control','Аттестация','',same(['Экзамен','Зачёт','Курсовая работа'])],['done','Выполнено, %','number']];
+ const sems=[...new Set(D.subjects.map(s=>s.sem))].sort((a,b)=>a-b);
+ return `<h2>Учебный план</h2><p>09.02.07 «Информационные системы и программирование»</p>${card('Выполнение плана',progress()+'%'+bar(progress()))}<select data-f="sem"><option value="">Все семестры</option>${sems.map(s=>`<option ${F.sem===s?'selected':''}>${esc(s)}</option>`).join('')}</select>${add('subjects',f,'Добавить дисциплину',{teacher_id:String(D.me.id)})}
+ ${sems.filter(s=>!F.sem||s===F.sem).map(s=>`<h3>${esc(s)} семестр</h3>${table(['Дисциплина','Всего','Лекц.','Практ.','Лаб.','Самост.','Аттестация','Выполнено'],D.subjects.filter(x=>x.sem===s),x=>[esc(x.title),hours(x),...['lec','pr','lab','self','control'].map(k=>esc(x[k])),bar(x.done)+esc(x.done)+'%'],'subjects',f,()=>true)}`).join('')}`;
+},
+study:()=>'<h2>Учебная практика</h2>'+practice('Учебная'),
+work:()=>'<h2>Производственная практика</h2>'+practice('Производственная'),
+schedule(){
+ const m=new Date();m.setDate(m.getDate()-(m.getDay()+6)%7+week*7);
+ const days=[...Array(7)].map((_,i)=>{const d=new Date(m);d.setDate(d.getDate()+i);return d});
+ return `<h2>Расписание</h2>${btn('Предыдущая неделя',()=>{week--;render()})}${btn('Текущая',()=>{week=0;render()})}${btn('Следующая неделя',()=>{week++;render()})}${add('schedule',schedFields(),'Добавить занятие')}${days.map(d=>`<h3>${d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</h3>${lessonTable(D.schedule.filter(l=>l.date===iso(d)).sort((a,b)=>a.time.localeCompare(b.time)))}`).join('')}`;
+},
+stats(){
+ const g=D.grades.filter(x=>+x.value).sort((a,b)=>a.date.localeCompare(b.date));
+ const pts=g.map((x,i)=>`${10+i*580/Math.max(1,g.length-1)},${130-(x.value-2)*40}`);
+ return `<h2>Успеваемость</h2><div class="grid">${card('Средний балл',avg(D.grades))}${card('Сдано работ',D.grades.filter(x=>!['2','незачет'].includes(x.value)).length)}${card('Задолженности',D.grades.filter(x=>['2','незачет'].includes(x.value)).length)}${card('Учебный план',progress()+'%')}</div>
+ <div class="card">${D.subjects.map(s=>{const a=avg(D.grades.filter(x=>x.subject_id==s.id));return `<p>${esc(s.title)}: ${a}</p>${bar(a*20)}`}).join('')}</div>
+ <div class="card">Динамика оценок (от 2 до 5)<svg viewBox="0 0 600 140" width="100%"><polyline fill="none" stroke="#2774e6" stroke-width="3" points="${pts.join(' ')}"/>${pts.map(p=>`<circle r="4" fill="#102a56" cx="${p.split(',')[0]}" cy="${p.split(',')[1]}"/>`).join('')}</svg></div>
+ <h3>Результаты практик</h3>${table(['Практика','Студент','Статус','Оценка'],D.practices,p=>[esc(p.title),esc(get('users',p.student_id)),esc(p.status),esc(p.mark||'—')])}`;
+},
+notes(){
+ return '<h2>Уведомления</h2>'+([...D.notes].reverse().map(n=>`<div class="card">${esc(n.text)}<br><small>${esc(n.at)}</small></div>`).join('')||'<p>Новых событий нет</p>');
+}
+};
+
+function render(){
+ H=[];$('#app').className='in';
+ const nav=[['home','Главная'],['journal','Журнал'],['plan','Учебный план'],['study','Учебная практика'],['work','Производственная практика'],['schedule','Расписание'],['stats','Успеваемость'],['notes','Уведомления']];
+ $('#app').innerHTML=`<nav><b>ПРАКТИКА</b>${nav.map(([k,n])=>btn(n,()=>{page=k;render()},k===page?'on':'')).join('')}</nav><main><div class="ny">С наступающим 2027 годом! 🎄</div>${P[page]()}</main>`;
+}
+
+load();
+document.body.insertAdjacentHTML('beforeend','<div id="snow" aria-hidden="true">'+Array.from({length:30},()=>`<i style="left:${Math.random()*100}%;font-size:${9+Math.random()*13}px;animation-duration:${9+Math.random()*11}s;animation-delay:-${Math.random()*20}s">❄︎</i>`).join('')+'</div>');
+</script>
+</body>
+</html>
